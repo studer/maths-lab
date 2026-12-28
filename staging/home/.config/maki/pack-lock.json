@@ -1,0 +1,16 @@
+{
+  "packages": {
+    "maki-checkpoint": {
+      "src": "https://github.com/fff7d1bc/maki-checkpoint",
+      "rev": "782519b40163222384ed102509f3f2584d9b974c"
+    },
+    "maki-goal": {
+      "src": "https://github.com/lbartoletti/maki-goal",
+      "rev": "ba401b2b12877cb93b5721186b050bb8778ab787"
+    },
+    "maki-sidebar": {
+      "src": "https://github.com/karlprieb/maki-sidebar",
+      "rev": "e0d8e2593dd735be5f680b826c0a8dc36b2e1eb5"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+.lake/
+campaigns/
+__pycache__/
+*.lock
+service/names.txt
+staging/home/.local/
+staging/home/.cache/
+.DS_Store
+.lake
+staging/home/.config/maki/*.lock
