@@ -27,10 +27,11 @@ lake update
 lake exe cache get
 ln -s "$(lean --print-prefix)" .lake/toolchain
 python3 -B test_lean.py
+python3 -B test_repairs.py
 python3 -B service/lookup.py
 ```
 
-This prepares the declaration index. The smoke test checks that Lean rejects incomplete proofs and placeholders before accepting a positive control.
+This prepares the declaration index. The smoke test checks that Lean rejects incomplete proofs and placeholders before accepting a positive control. The repair test feeds a bad proof to the gateway, checks the line number against a multiline goal, applies a one-line correction and independently replays the result. It needs no inference server.
 
 ## Run the agent
 
@@ -71,3 +72,17 @@ Each campaign under campaigns/ has a plan, atomic state, status, events and numb
 The wrapper checks tactics, axiom dependencies and the fixed statement. It cannot establish that the mathematical formalisation captures the intended informal conjecture. Use only trusted statements, imports and plugins. Run in an isolated account. The local process restrictions are one precaution and do not provide a hardened sandbox for arbitrary hostile code. Generated configurations contain ephemeral credentials. Never publish campaign folders, logs, plugin approvals or your Maki home.
 
 The public package separates machine-specific dependencies from the original runner. The offline tests and Lean preflight are separate from a complete fresh-machine model run. The older model comparison used a different runner. Its times are historical observations, not performance guarantees for this framework.
+
+
+## Repairing a proof
+
+Each researcher edits its own most recent tactic body. On failure the lab shows a short numbered excerpt, the diagnostic and a suggested range. Lines start at 1 in the stored tactic body and exclude the imports and theorem statement. A header-level open goal can point to the end of the draft as a place to continue. The range is a suggestion, never proof credit.
+
+For a local correction, send a single inclusive range to `lean_edit`, followed by unnumbered replacement lines. The first replacement line inherits the original indentation.
+
+```text
+REPLACE 3 3
+exact h
+```
+
+Use `lean_check` for a new approach. A failed edit becomes the current draft if submitted to Lean. An invalid range leaves it unchanged. If a previous draft reached Lean, blocked submissions leave that draft editable. To check an intermediate state, submit the prefix alone. Milestones still go through the notebook in full. The saved checks contain the raw diagnostic and an `edit` flag for each new attempt. The verifier and independent replay remain mandatory.

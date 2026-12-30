@@ -94,20 +94,31 @@ def check(text,i,edit=False):
   state.pop('blocked_lookup'+str(i),None)
   state.pop('submit'+str(i),None)
   body=judge.extract(text);h=hashlib.sha256(body.encode()).hexdigest()
-  state['body'+str(i)]=body
-  if h in state['seen']:
-   state['diag'+str(i)]=state['seen'][h]
-   failed_step(i,state['seen'][h]);save('memory.json',state)
-   return 'Already tried. '+state['seen'][h]
-  ok,diag=judge.check('full',body)
+  key=str(i)
+  cached=h in state['seen']
+  ok,diag=(False,state['seen'][h]) if cached else judge.check('full',body)
+  if not ok:
+   previous=state.get('body'+key,'')
+   # A scratch submission rejected before compilation must not erase the editable draft.
+   if judge.rejection(body) and previous and not judge.rejection(previous):
+    failed_step(i,diag)
+    save('memory.json',state)
+    log('rejections',dict(branch=i,edit=edit,sec=elapsed(),reason=diag[:250]))
+    return diag+'\nRejected before Lean. Your previous draft is still editable. Previous feedback:\n'+state.get('diag'+key,'')
+  state['body'+key]=body
+  if cached:
+   state['diag'+key]=repair.guide(body,diag,True)+'\n'+diag
+   failed_step(i,diag);save('memory.json',state)
+   return state['diag'+key]
   if ok:
    ok,diag=judge.check('full',body)
    if not ok:fail('Inconsistent verifier replay');return 'Trial closed.'
   t=elapsed()
   if t>duration or time.time()>deadline:return 'Out of time'
-  state['diag'+str(i)]=diag[:5200]
+  feedback=diag if ok else repair.guide(body,diag)+'\n'+diag[:5200]+'\n'+diag[5200:][-900:]
+  state['diag'+str(i)]=feedback
   state['checks']+=1
-  log('checks',dict(at=time.time(),sec=t,branch=i,body=body,feedback=diag,ok=ok))
+  log('checks',dict(at=time.time(),sec=t,branch=i,body=body,feedback=diag,ok=ok,edit=edit))
   if ok:
    path=P(m)/'full-1.lean'
    tmp=path.with_suffix('.pending')
@@ -121,7 +132,7 @@ def check(text,i,edit=False):
   save('memory.json',state)
   print('Lean',i,state['checks'],ok,round(t,1),flush=True)
   if ok:won.set();return 'VERIFIED. Stop now.'
-  return diag[:5200]+'\n'+diag[5200:][-900:]+'\nRepair this proof or try another approach.'
+  return feedback
 class Handler(http.server.BaseHTTPRequestHandler):
  def do_GET(self):self.reply(json.dumps(dict(object="list",data=[dict(id="lab",object="model",context_length=262144)])))
  def log_message(self,*args):pass
@@ -179,7 +190,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
    j=counts[i];counts[i]+=1;seed=seed0+5*j+i
    save('seeds.json',counts)
    if i==3 and j>=critic_limit:return self.reply('Review complete',409)
-  patch=any(x.get('role')=='tool' and ('proof line' in str(x) or 'Repair this proof' in str(x)) for x in d['messages'][-2:]) and m not in ['kldq','bleu']
+  patch=any(x.get('role')=='tool' and ('proof line' in str(x) or 'Use lean_edit on this draft' in str(x)) for x in d['messages'][-2:]) and m not in ['kldq','bleu']
   cap=probe_cap or (16384 if not state.get('body'+str(i)) else 32768 if patch else 65536)
   cap=min(cap,max(4096,262144-last_size[i]-8192))
   data=dict(model=model,messages=d['messages'],seed=seed,temperature=1.0 if m in ['sushi','stq'] else [.6,.4,.7,.5][j%4],reasoning_effort=effort,max_tokens=cap,stream=True,stream_options={'include_usage':True})
@@ -203,11 +214,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
    save('budget.json',budget)
   data['max_tokens']=cap
   data['thinking_token_budget']=min(data['thinking_token_budget'],max(0,cap-1))
+  self.settled=False
   try:
    return self.stream(data,i,seed,cap)
   finally:
    with budget_lock:
-    if str(i) in budget['pending']:
+    if not self.settled and str(i) in budget['pending']:
      budget['spent']+=budget['pending'].pop(str(i))
      budget['uncertain']=budget.get('uncertain',0)+cap
      save('budget.json',budget)
@@ -236,6 +248,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
    fail('empty generation on branch '+str(i));return
   with budget_lock:
    relay.settle(budget,i,tokens)
+   self.settled=True
    save('budget.json',budget)
    budget_lock.notify_all()
   last_size[i]=(u.get('prompt_tokens') or 0)+tokens

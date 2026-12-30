@@ -38,3 +38,32 @@ def remember(mem,a,patch,raw):
  elif patch:
   mem['stall']=mem.get('stall',0)+1
   mem['misses']=(mem.get('misses',[])+[raw[:500]+'\n'+a['feedback'][:450]])[-2:]
+
+def guide(body,diag,duplicate=False):
+ # All positions refer to the normalized body stored for this branch.
+ lines=body.splitlines() or ['']
+ positions=[i for i in issue(diag) if 1<=i<=len(lines)]
+ if diag.startswith(('Forbidden','Only tactic code')) and (match:=re.search(r'\nBlocked at proof line (\d{1,6})',diag)):
+  positions=[int(match[1])] if int(match[1])<=len(lines) else []
+ at=min(positions,default=len(lines))
+ if duplicate:
+  advice='Already tried. Change the failed inference or isolate a smaller claim before retrying.'
+ elif diag.startswith('Only tactic code'):
+  advice='Use plain tactics only. Remove comments, prose and commands from the marked block.'
+ elif diag.startswith('Forbidden'):
+  advice='Remove the forbidden step. Use mathlib to look up a fact or prove it locally with have. To inspect a goal, submit the prefix alone.'
+ elif 'type mismatch' in diag.lower():
+  advice='Compare the actual and expected types. Check argument order and coercions. Use mathlib for the exact signature if needed.'
+ elif 'unsolved goals' in diag and not positions:
+  advice='The goal is still open. Keep the valid steps and extend the final block to prove the displayed goal.'
+ elif 'unknown' in diag.lower():
+  advice='Check local names. Look up an imported declaration with mathlib before relying on it.'
+ else:
+  advice='Check the hypotheses needed by this tactic. Replace the failed step with a justified intermediate fact.'
+ if not body.strip() or len(body)>190000:
+  return 'Use lean_check with a complete, bounded tactic body.'
+ if not positions and 'unsolved goals' not in diag:
+  return advice+' Use lean_check for a revised body.'
+ excerpt='\n'.join(f'{n}|{lines[n-1][:180]}' for n in range(max(1,at-2),min(len(lines),at+2)+1))
+ return (f'{advice}\nUse lean_edit on this draft. First line REPLACE {at} {at} '
+         '(adjust range as needed), then unnumbered replacement lines. Preserve surrounding steps.\n'+excerpt)

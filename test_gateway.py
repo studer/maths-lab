@@ -59,6 +59,20 @@ with tempfile.TemporaryDirectory() as tmp:
   bench.req=fake
   for i in [0,3]:h.chat({'messages':[]},i)
   assert lab.budget=={'spent':234,'pending':{}}
+  def overlap(*args):
+   # The next request reserves on the same branch before this handler exits.
+   relay.reserve(lab.budget,0,500)
+  lab.log=overlap
+  h.chat({'messages':[]},0)
+  relay.settle(lab.budget,0,50)
+  assert lab.budget=={'spent':401,'pending':{}}
+  def interrupted(*args):raise ConnectionResetError()
+  bench.req=interrupted
+  try:h.chat({'messages':[]},0)
+  except ConnectionResetError:pass
+  else:raise AssertionError('stream failure not propagated')
+  assert lab.budget['uncertain']>0 and not lab.budget['pending']
+  assert lab.budget['spent']==401+lab.budget['uncertain']
   lab.budget['spent']=relay.CAP
   h.chat({'messages':[]},0)
   assert lab.exhausted.is_set()

@@ -28,13 +28,20 @@ def extract(text):
     return '\n'.join(line.split('--',1)[0].rstrip() for line in t.splitlines()).strip()
 def source(k,t):
     return imports+'theorem lab_target : '+goals[k]+' := by\n'+textwrap.indent(t,'  ')+'\n#print axioms lab_target\n'
-def check(k,t):
-    if not t or len(t)>190000:return False,'Empty or oversized proof. Return only tactic lines.'
-    blocked=r'\b(?:sorry|admit|axioms?|unsafe|native_decide|run_tac|run_cmd|elab|import|theorem|lemma|instance|set_option|macro|syntax|def|example|opaque|command|initialize|extern|partial|implemented_by|sorryAx|IO|Lean|Meta|proof_wanted|exact\?|apply\?|set_option|notation|attribute|namespace|section|end|where_decl|evalTactic|ofReduceBool|ofReduceNat)\b'
+def rejection(t):
+    if not t or len(t)>190000:return 'Empty or oversized proof. Return only tactic lines.'
+    blocked=r'\b(?:sorry|admit|axioms?|unsafe|native_decide|run_tac|run_cmd|elab|import|theorem|lemma|instance|set_option|macro|syntax|def|example|opaque|command|initialize|extern|partial|implemented_by|sorryAx|IO|Lean|Meta|proof_wanted|set_option|notation|attribute|namespace|section|end|where_decl|evalTactic|ofReduceBool|ofReduceNat)\b|\b(?:exact|apply)\?'
     bad=re.search(blocked,t)
-    if bad:return False,'Forbidden declaration, placeholder or unsafe construct: '+bad[0]
-    if any(c in t for c in ('/-','-/','"',chr(96),'\r','\x00','\u2028','\u2029')) or re.search(r'(?m)^\s*#|\x1b',t):
-        return False,'Only tactic code is accepted. Remove prose, quotes, commands or block comments.'
+    if bad:
+        line=t.count('\n',0,bad.start())+1
+        return 'Forbidden declaration, placeholder or unsafe construct: '+bad[0]+f'\nBlocked at proof line {line}'
+    malformed=re.search(r'(?m)/-|-/|["`\r\x00\u2028\u2029\x1b]|^\s*#',t)
+    if malformed:
+        line=t.count('\n',0,malformed.end())+1
+        return f'Only tactic code is accepted. Remove prose, quotes, commands or block comments.\nBlocked at proof line {line}'
+    return ''
+def check(k,t):
+    if reason:=rejection(t):return False,reason
     try:
         p=subprocess.run(['/usr/bin/sandbox-exec','-p',v.profile,str(v.lean),'-j2','-M4096','--stdin'],input=source(k,t),text=True,capture_output=True,env={'LEAN_PATH':v.library},cwd='/',timeout=100)
     except subprocess.TimeoutExpired:return False,'Lean time limit. Simplify expensive proof steps.'
@@ -42,7 +49,9 @@ def check(k,t):
     ax=re.findall(r"^'lab_target' depends on axioms: \[(.*?)\]",out,re.M|re.S)
     clean=(len(ax)==1 and set(re.split(r',\s*',ax[0]))<={'propext','Classical.choice','Quot.sound'}) or "'lab_target' does not depend on any axioms" in out
     ok=not p.returncode and clean and 'sorry' not in out and 'error:' not in out
-    out=re.sub(r'<stdin>:(\d+):',lambda m:'proof line '+str(max(0,int(m[1])-len(imports.splitlines())-1))+':',out)
+    offset=imports.count('\n')+goals[k].count('\n')+1
+    out=re.sub(r'<stdin>:(\d+):',lambda m:'proof line '+str(max(0,int(m[1])-offset))+':',out)
+    out=out.replace('proof line 0:', 'theorem header:')
     if not ok:
         err=re.search(r'(?m)^proof line \d+:\d+: error',out)
         if err:out=out[err.start():]

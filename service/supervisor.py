@@ -99,6 +99,12 @@ def stopworker(p):
   p.terminate()
   try:p.wait(6)
   except sp.TimeoutExpired:p.kill();p.wait()
+def solver_prompt(target,imports):
+  prompt='You are a Lean 4 mathematician. Prove the fixed target. Use lean_check with the entire tactic body, lean_edit for a focused repair, mathlib to find declarations and notebook to record findings and failed approaches. Submit early. Never change the target or claim success without verification. No sorry or unsafe tactics. Work until verified.\n'+imports+'theorem lab_target : '+target+' := by'
+  if target.endswith('G.IsNIndepSet 8 s'):prompt+='\nOptional milestones for all researchers: prove the same statement with independent set size 6 or 7 instead of 8 via notebook with first line LEMMA 6 or LEMMA 7 followed by newline and the complete tactic body. Read notebook for replayed milestones. Only size 8 solves the problem.'
+  prompt+='\nOn failure, read the first Lean error and use lean_edit for a local fix. Keep working steps and indentation. If the same obstacle persists twice, isolate a missing fact or change strategy. Use lean_check for a new approach. Only the last main draft on your branch is editable. Resubmit milestones in full via notebook.'
+  prompt+='\nAvailable approaches: '+', '.join(relay.TRACKS)+'.'
+  return prompt
 def work():
  import lab as l,bench,engine,judge
  bench.K=secrets.token_hex(32)
@@ -120,9 +126,7 @@ def work():
    state['start']=now();state['deadline']=state['start']+plan['seconds'];checkpoint()
   l.elapsed=lambda: now()-state['start']
   event('ready',pid=os.getpid(),checks=l.state['checks'],splash=int(P('splash.pid').read_text()))
-  prompt='You are a Lean 4 mathematician. Prove the fixed target. Use lean_check with the entire tactic body, lean_edit for a focused repair, mathlib to find declarations and notebook to record findings and failed approaches. Submit early. Never change the target or claim success without verification. No sorry or unsafe tactics. Work until verified.\n'+judge.imports+'theorem lab_target : '+target+' := by'
-  if target.endswith('G.IsNIndepSet 8 s'):prompt+='\nOptional milestones for all researchers: prove the same statement with independent set size 6 or 7 instead of 8 via notebook with first line LEMMA 6 or LEMMA 7 followed by newline and the complete tactic body. Read notebook for replayed milestones. Only size 8 solves the problem.'
-  prompt+='\nAvailable approaches: '+', '.join(relay.TRACKS)+'.'
+  prompt=solver_prompt(target,judge.imports)
   l.deadline=state['deadline']
   workers=team.WRITERS
   procs={};began={};failed={i:0 for i in workers}
