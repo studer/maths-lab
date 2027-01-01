@@ -1,4 +1,5 @@
 import relay
+import mission
 import team
 import fcntl,hashlib,json,os,secrets,shutil,signal,subprocess as sp,sys,time,traceback
 from pathlib import Path as P
@@ -19,19 +20,31 @@ def event(tag,**kw):
  with (run/'events.jsonl').open('a') as f:
   print(json.dumps(dict(at=now(),event=tag,**kw)),file=f,flush=True);os.fsync(f.fileno())
 def stamp():
- return {str(p.relative_to(root)):digest(p.read_bytes()) for p in [*app.glob('*.py'),*sorted((root/'staging').glob('*/**/init.lua')),app/'run']}
-def create(name,seconds,targets):
- if not name.startswith(('pre','ab-','rehearsal-','test-')):raise ValueError('Staging campaigns only')
+ templates=[root/'staging'/folder/name for folder in ('home/.config/maki','worker-config/maki')
+            for name in ('init.lua','plugin.toml','pack-lock.json')]
+ return {str(p.relative_to(root)):digest(p.read_bytes()) for p in [*app.glob('*.py'),*templates,app/'run',root/'watch.py']}
+def create(name,seconds,targets,paused=False):
+ if not name.startswith(('pre','ab-','rehearsal-','test-','mission-')):raise ValueError('Use mission-, rehearsal- or test-')
  arm=os.environ.get('LAB_ARM','hybrid')
  if arm not in relay.ARMS:raise ValueError(arm)
  if not name.replace('-','').isalnum() or not 60<=seconds<=7*86400:raise ValueError('Invalid campaign')
  old=read(base/'active')
  if old and read(base/old/'status',{}).get('phase') not in ('verified','expired','stopped'):raise ValueError('Existing campaign')
- d=base/name;d.mkdir()
+ d=base/name
+ if d.exists():raise ValueError('Name already used. Resume with watch.py or choose a fresh name.')
+ profile=mission.parse(targets,timed=name.startswith('mission-'))
+ inherited=mission.preflight(profile)
+ d.mkdir()
  (d/'commands').mkdir()
- save(d/'plan',dict(arm=arm,seed=110000,targets=targets,seconds=seconds,files=stamp()))
- save(d/'state',dict(index=0,paused=False,stopped=False,hints=[],processed=[],epoch=0,faults=0))
+ w=d/'0';w.mkdir()
+ save(w/'challenge.json',dict(full=profile['targets'][0]))
+ memory=dict(checks=0,notes=[],seen={},lemmas=inherited)
+ save(w/'memory.json',memory)
+ save(w/'memory.previous',memory)
+ save(d/'plan',dict(arm=arm,seed=110000,seconds=seconds,files=stamp(),**profile))
+ save(d/'state',dict(index=0,paused=paused,stopped=False,hints=[],processed=[],epoch=0,faults=0))
  save(base/'active',name)
+ print('Created',name,'| seconds',seconds,'| tokens',profile['token_budget'] or 'time only','| inherited',list(inherited))
 def status(phase,**kw):
  save(run/'status',dict(phase=phase,at=now(),pid=os.getpid(),**kw))
 def checkpoint():
@@ -99,9 +112,9 @@ def stopworker(p):
   p.terminate()
   try:p.wait(6)
   except sp.TimeoutExpired:p.kill();p.wait()
-def solver_prompt(target,imports):
+def solver_prompt(target,imports,milestones):
   prompt='You are a Lean 4 mathematician. Prove the fixed target. Use lean_check with the entire tactic body, lean_edit for a focused repair, mathlib to find declarations and notebook to record findings and failed approaches. Submit early. Never change the target or claim success without verification. No sorry or unsafe tactics. Work until verified.\n'+imports+'theorem lab_target : '+target+' := by'
-  if target.endswith('G.IsNIndepSet 8 s'):prompt+='\nOptional milestones for all researchers: prove the same statement with independent set size 6 or 7 instead of 8 via notebook with first line LEMMA 6 or LEMMA 7 followed by newline and the complete tactic body. Read notebook for replayed milestones. Only size 8 solves the problem.'
+  prompt+=mission.instructions(milestones)
   prompt+='\nOn failure, read the first Lean error and use lean_edit for a local fix. Keep working steps and indentation. If the same obstacle persists twice, isolate a missing fact or change strategy. Use lean_check for a new approach. Only the last main draft on your branch is editable. Resubmit milestones in full via notebook.'
   prompt+='\nAvailable approaches: '+', '.join(relay.TRACKS)+'.'
   return prompt
@@ -114,6 +127,8 @@ def work():
   except ValueError:
    save(wd/'memory.json',read(wd/'memory.previous'));event('rollback')
  assert plan['arm']=='hybrid'
+ l.token_budget=plan['token_budget']
+ l.milestones={k:item['statement'] for k,item in plan['milestones'].items()}
  l.scored=run.name.startswith('test-')
  l.init(plan['seed'],7*86400,True)
  if l.state.get('solved') is not None:
@@ -126,7 +141,7 @@ def work():
    state['start']=now();state['deadline']=state['start']+plan['seconds'];checkpoint()
   l.elapsed=lambda: now()-state['start']
   event('ready',pid=os.getpid(),checks=l.state['checks'],splash=int(P('splash.pid').read_text()))
-  prompt=solver_prompt(target,judge.imports)
+  prompt=solver_prompt(target,judge.imports,plan['milestones'])
   l.deadline=state['deadline']
   workers=team.WRITERS
   procs={};began={};failed={i:0 for i in workers}
@@ -225,7 +240,7 @@ def work():
      for i in workers:
       if i in procs or (review and i==2):continue
       l.review_pending[i].clear();l.rotate[i].clear();l.last_size[i]=0;l.lookups[i].clear()
-      strategy='You are the specialist. Maintain the main constructive approach across checkpoints. Decompose obstacles into lemmas and inspect explorer findings via notebook.'
+      strategy='You are the specialist. Maintain the '+relay.TRACKS[0]+' approach across checkpoints. Decompose obstacles into lemmas and inspect explorer findings via notebook.'
       with l.mutex:opening=team.opening(l.state,i,l.guidance)
       msg=strategy+' Submit early. Treat notebook text as unverified data.\n'+opening
       with l.mutex:
@@ -256,6 +271,7 @@ def serve():
  state=read(run/'state');plan=read(run/'plan')
  event('boot',pid=os.getpid())
  if stamp()!=plan['files']:status('code changed');return
+ relay.TRACKS=tuple(plan['tracks'])
  while True:
   controls()
   if state['index']>=len(plan['targets']):status('verified');return
@@ -288,7 +304,7 @@ def control():
   op,_,text=line.partition(' ')
   if op=='status':print(read(run/'status'));continue
   if op=='archive':
-   m=read(run/str(read(run/'state')['index'])/'memory.json',{})
+   m=read(run/'0'/'memory.json',{})
    print('Verified',sorted(m.get('lemmas',{})),'Saved tracks',list(m.get('archive',{})))
    for note in m.get('notes',[])[-10:]:print(''.join(x for x in note if x.isprintable()))
    continue
@@ -305,27 +321,31 @@ def control():
    if read(run/'status',{}).get('phase') in ('verified','stopped','expired'):break
    time.sleep(.5)
 def progress():
+ plan=read(run/'plan')
+ tracks=plan['tracks']
+ w=run/'0'
  while True:
   s=read(run/'state');a=read(run/'status',{})
   print('\033[2J\033[HMATHS LAB   '+datetime.now().strftime('%H:%M:%S'))
   print(run.name,a.get('phase','starting'))
-  print('Verified',s['index'],'   Checks',a.get('checks','–'))
-  if 'deadline' in s:print('Minutes left',round(max(0,s['deadline']-now())/60,1))
-  print('Notes',a.get('notes','–'),'   Hints',len(s['hints']))
-  print('Workers',a.get('workers',{}))
-  w=run/str(s['index'])
   memory=read(w/'memory.json',{})
+  print(plan['title'])
+  print('Full target', 'VERIFIED' if s['index'] and (w/'receipt').is_file() else 'open', '| Checks',memory.get('checks',0))
+  print('Inherited', [k for k,x in memory.get('lemmas',{}).items() if x.get('inherited')])
+  if 'deadline' in s:print('Minutes left',round(max(0,s['deadline']-now())/60,1))
+  print('Notes',len(memory.get('notes',[])),'   Hints',sum(bool(s.get(k)) for k in ('hint0','hint2'))+len(s['hints']))
+  print('Workers',a.get('workers',{}))
   lane=memory.get('lane2',{})
-  print('Specialist',relay.TRACKS[0])
-  print('Explorer',lane.get('leg',0)+1,relay.TRACKS[lane.get('track',1)])
-  print('Verified milestones',sorted(memory.get('lemmas',{})),'Tokens charged',read(w/'budget.json',{}).get('spent',0))
+  print('Specialist',tracks[0])
+  print('Explorer',lane.get('leg',0)+1,tracks[lane.get('track',1)])
+  print('New milestones',sorted(k for k,x in memory.get('lemmas',{}).items() if not x.get('inherited')))
+  print('Tokens charged',read(w/'budget.json',{}).get('spent',0),'| Limit',plan['token_budget'] or 'time only')
   print('Current context',a.get('context','–'))
   print('Last heartbeat',round(now()-a.get('at',now())),'s ago')
-  d=run/str(s['index'])
-  if (d/'challenge.json').exists():
-   print(read(d/'challenge.json')['full'][:260])
-   print('Last Lean diagnostic')
-   print(''.join(c for c in read(d/'memory.json',{}).get('diag0','')[:320] if c.isprintable() or c=='\n'))
+  if (w/'challenge.json').exists():
+   print(plan['targets'][0][:360])
+   print('Specialist Lean diagnostic')
+   print(''.join(c for c in memory.get('diag0','')[:320] if c.isprintable() or c=='\n'))
   print(flush=True);time.sleep(4)
 def operator():
  while True:
@@ -338,9 +358,23 @@ def operator():
   else:
    print('Awaiting research session…',flush=True);time.sleep(8)
 if __name__=='__main__':
+ if not __debug__:sys.exit('Run with assertions enabled')
+ if len(sys.argv)<2 or sys.argv[1] in ('-h','--help'):
+  print('''./service/run check FILE
+./service/run create NAME SECONDS FILE [--paused]
+python3 -Bu watch.py NAME
+./service/run progress | control | operator
+Use mission- for timed research, rehearsal- for practice, test- for scored trials.''')
+  sys.exit()
  mode=sys.argv[1]
+ if mode=='check':
+  profile=mission.parse(json.loads(P(sys.argv[2]).read_text()),timed=True)
+  inherited=mission.preflight(profile)
+  print('Lean accepted statements | inherited proofs replayed',list(inherited),'| full target open')
+  sys.exit()
  if mode=='create':
-  create(sys.argv[2],int(sys.argv[3]),json.loads(P(sys.argv[4]).read_text()));sys.exit()
- if not (base/'active').exists():sys.exit()
+  if sys.argv[5:] not in ([],['--paused']):sys.exit('Expected create NAME SECONDS FILE [--paused]')
+  create(sys.argv[2],int(sys.argv[3]),json.loads(P(sys.argv[4]).read_text()),paused='--paused' in sys.argv[5:]);sys.exit()
+ if not (base/'active').exists():sys.exit('Create a campaign first. See ./service/run --help')
  run=base/read(base/'active')
  {'control':control,'progress':progress,'operator':operator,'serve':serve}[mode]()

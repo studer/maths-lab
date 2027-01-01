@@ -3,10 +3,10 @@ import re
 
 CAP = 300000
 ARMS = ('hybrid',)
-def reserve(budget,i,want):
+def reserve(budget,i,want,cap=CAP):
     key=str(i)
     if key in budget['pending']: raise RuntimeError('duplicate branch request')
-    available=CAP-budget['spent']-sum(budget['pending'].values())
+    available=want if cap is None else cap-budget['spent']-sum(budget['pending'].values())
     if available<=0:return 0
     limit=min(available,want)
     budget['pending'][key]=limit
@@ -36,7 +36,9 @@ def due(state,i,at):
     if at-lane['last']>=600:return 'no diagnostic improvement'
     return ''
 
-TRACKS=('local neighbourhoods and constructive extensions','global double counting and degree constraints','contradiction via extremal subgraphs')
+GRAPH_TRACKS=('local neighbourhoods and constructive extensions','global double counting and degree constraints','contradiction via extremal subgraphs')
+TRACKS=GRAPH_TRACKS
+
 def opening(state,i,at,guidance):
     key='lane'+str(i)
     lane=state.setdefault(key,dict(leg=0,since=at,last=at,track=i//2))
@@ -59,4 +61,4 @@ def milestone(target,size):
     return target[:-len(suffix)]+'G.IsNIndepSet '+size+' s'
 
 def library(state):
-    return '\n'.join('Lean replayed size '+n+':\n'+x['body'] for n,x in sorted(state.get('lemmas',{}).items()))
+    return '\n'.join('Lean replayed '+n+': '+x.get('statement','')+'\n'+x['body'] for n,x in sorted(state.get('lemmas',{}).items()))

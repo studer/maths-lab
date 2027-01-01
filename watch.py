@@ -8,6 +8,7 @@ fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
 base=Path('campaigns')
 def read(path):return json.loads(path.read_text())
 name=sys.argv[1]
+if not __debug__:sys.exit('Run with assertions enabled')
 assert name.replace('-','').isalnum() and read(base/'active')==name
 run=base/name
 def state():return read(run/'state')

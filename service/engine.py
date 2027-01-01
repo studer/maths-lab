@@ -10,12 +10,16 @@ def busy():
   with socket.socket() as s:
    if s.connect_ex(('127.0.0.1',p))==0:return True
  return subprocess.run(['pgrep','-if','/omlx-cli serve|/engine/[s]plash|/oxil-server --model-dir|/sushi --serve'],stdout=subprocess.DEVNULL).returncode==0
+def launch_command(m):
+ model='nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink:Q4_LynnStyle'
+ paths=[Path(os.environ[x]).resolve(strict=True) for x in ('LAB_MODEL','LAB_DRAFT')]
+ cmd=['splash','serve','--model',model,'--model-dir',str(paths[0]),'--draft-model',str(paths[1]),'--language-only','--offline','--host','127.0.0.1','--port','18080','--idle-release','off','--max-context','256K','--max-memory','auto','--kv-format','int8','--max-concurrent-requests','2','--persistent-cache','--max-cache-disk','64G','--cache-dir',str(root/'cache'/m),'--no-webui','--default-reasoning-effort','high','--activations','auto']
+ return model,cmd
+
 @contextlib.contextmanager
 def server(m):
  if busy():raise RuntimeError('Existing inference process or port occupied')
- model='nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink:Q4_LynnStyle'
- paths=[Path(os.environ[x]).resolve(strict=True) for x in ('LAB_MODEL','LAB_DRAFT','LAB_MMPROJ')]
- cmd=['splash','serve','--model',model,'--model-dir',str(paths[0]),'--draft-model',str(paths[1]),'--mmproj',str(paths[2]),'--offline','--host','127.0.0.1','--port','18080','--idle-release','off','--max-context','256K','--max-memory','auto','--kv-format','int8','--max-concurrent-requests','2','--persistent-cache','--max-cache-disk','16G','--cache-dir',str(root/'cache'/m),'--no-webui','--default-reasoning-effort','high','--activations','auto']
+ model,cmd=launch_command(m)
  env=dict(os.environ,SPLASH_API_KEY=bench.K,SPLASH_DATA_DIR=str(root/'splash-data'))
  with open(m+'/engine.log','a') as f:
   p=subprocess.Popen(cmd,stdout=f,stderr=subprocess.STDOUT,env=env,start_new_session=False)

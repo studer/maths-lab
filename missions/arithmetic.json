@@ -1,0 +1,19 @@
+{
+  "title": "Twice a natural number",
+  "target": "∀ n : ℕ, 2 * n = n + n",
+  "tracks": [
+    "rewrite multiplication as addition",
+    "use induction on n",
+    "look for a library identity"
+  ],
+  "token_budget": 12000,
+  "milestones": {
+    "base": {
+      "statement": "2 * (0 : ℕ) = 0 + 0",
+      "body": "rfl"
+    },
+    "step": {
+      "statement": "∀ n : ℕ, 2 * (n + 1) = 2 * n + 2"
+    }
+  }
+}

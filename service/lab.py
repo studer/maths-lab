@@ -55,13 +55,15 @@ if budget['pending']:
  budget['spent']+=sum(budget['pending'].values())
  budget['pending'].clear()
  save('budget.json',budget)
+token_budget=relay.CAP
+milestones={}
 def lemma(text,i):
  size,_,body=text[6:].partition('\n')
- if not judge.goals['full'].endswith('G.IsNIndepSet 8 s'):return 'No milestones for this target.'
- if size not in ('6','7') or not body or len(body)>8000:return 'Use LEMMA 6 or LEMMA 7, newline, then up to 8000 characters of tactics.'
+ if not milestones:return 'No milestones for this target.'
+ if size not in milestones or not body or len(body)>8000:return 'Use LEMMA <name>, newline, then up to 8000 characters of tactics. Names: '+', '.join(milestones)
  with mutex:
   if size in state.get('lemmas',{}):return relay.library(state)
-  claim=relay.milestone(judge.goals['full'],size)
+  claim=milestones[size]
   body=judge.extract(body)
   key='size'+size
   judge.goals[key]=claim
@@ -72,10 +74,10 @@ def lemma(text,i):
   if time.time()>deadline:return 'Out of time'
   log('lemmas',dict(branch=i,sec=elapsed(),size=size,body=body,ok=ok,diag=diag[:500]))
   if not ok:return diag[:2000]
-  state.setdefault('lemmas',{})[size]=dict(body=body,branch=i,sec=elapsed(),sha=hashlib.sha256(claim.encode()).hexdigest())
+  state.setdefault('lemmas',{})[size]=dict(body=body,statement=claim,branch=i,sec=elapsed(),sha=hashlib.sha256(claim.encode()).hexdigest())
   if i in adaptive:state['lane'+str(i)].update(last=time.time(),repeat=0)
   save('memory.json',state)
-  return 'Auxiliary lemma verified. Continue to prove size 8.'
+  return 'Auxiliary lemma verified. Continue to prove the full target.'
 def failed_step(i,diag):
  if i in adaptive:
   relay.observe(state,i,state['body'+str(i)],diag,time.time())
@@ -205,7 +207,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     if str(i) in budget['pending']:
      budget_lock.wait(.25)
      continue
-    cap=relay.reserve(budget,i,data['max_tokens'])
+    cap=relay.reserve(budget,i,data['max_tokens'],token_budget)
     if cap:break
     if not budget['pending']:
      exhausted.set()

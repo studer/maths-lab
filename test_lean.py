@@ -14,6 +14,12 @@ with tempfile.TemporaryDirectory() as d:
   assert not ok and 'unsolved goals' in diag and 'unknown identifier' not in diag,diag[:500]
   assert not judge.check('test','sorry')[0]
   print('Parsed and refused incomplete size',size)
+ profile=json.loads((base/'missions/mission-002.json').read_text())
+ seed=profile['milestones']['7']
+ assert seed['statement']==relay.milestone(target,'7')
+ assert judge.check_statement(seed['statement'],seed['body'])[0]
+ assert not judge.check('full',seed['body'])[0]
+ print('Inherited seven accepted separately and refused for eight')
  judge.goals['test']='True'
  assert judge.check('test','trivial')[0]
  assert judge.goals['full']==target

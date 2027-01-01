@@ -2,7 +2,7 @@
 import json, os, re, subprocess, textwrap
 from pathlib import Path
 import verifier as v
-goals=json.loads(Path('challenge.json').read_text())
+goals=json.loads(Path('challenge.json').read_text()) if Path('challenge.json').exists() else {}
 imports='import Mathlib.Analysis.InnerProductSpace.PiL2\nimport Mathlib.Data.Finset.Powerset\n'+v.mini_imports.replace('open BigOperators Real Nat Topology Rat','open BigOperators')+'open Finset\n'
 imports='import Mathlib.Combinatorics.SimpleGraph.Clique\n'+imports+'open SimpleGraph\nopen scoped Classical\n'
 def extract(text):
@@ -27,7 +27,10 @@ def extract(text):
             t=first+'\n'+textwrap.dedent(rest)
     return '\n'.join(line.split('--',1)[0].rstrip() for line in t.splitlines()).strip()
 def source(k,t):
-    return imports+'theorem lab_target : '+goals[k]+' := by\n'+textwrap.indent(t,'  ')+'\n#print axioms lab_target\n'
+    return render(goals[k],t)
+
+def render(claim,t):
+    return imports+'theorem lab_target : '+claim+' := by\n'+textwrap.indent(t,'  ')+'\n#print axioms lab_target\n'
 def rejection(t):
     if not t or len(t)>190000:return 'Empty or oversized proof. Return only tactic lines.'
     blocked=r'\b(?:sorry|admit|axioms?|unsafe|native_decide|run_tac|run_cmd|elab|import|theorem|lemma|instance|set_option|macro|syntax|def|example|opaque|command|initialize|extern|partial|implemented_by|sorryAx|IO|Lean|Meta|proof_wanted|set_option|notation|attribute|namespace|section|end|where_decl|evalTactic|ofReduceBool|ofReduceNat)\b|\b(?:exact|apply)\?'
@@ -41,15 +44,18 @@ def rejection(t):
         return f'Only tactic code is accepted. Remove prose, quotes, commands or block comments.\nBlocked at proof line {line}'
     return ''
 def check(k,t):
+    return check_statement(goals[k],t)
+
+def check_statement(claim,t):
     if reason:=rejection(t):return False,reason
     try:
-        p=subprocess.run(['/usr/bin/sandbox-exec','-p',v.profile,str(v.lean),'-j2','-M4096','--stdin'],input=source(k,t),text=True,capture_output=True,env={'LEAN_PATH':v.library},cwd='/',timeout=100)
+        p=subprocess.run(['/usr/bin/sandbox-exec','-p',v.profile,str(v.lean),'-j2','-M4096','--stdin'],input=render(claim,t),text=True,capture_output=True,env={'LEAN_PATH':v.library},cwd='/',timeout=100)
     except subprocess.TimeoutExpired:return False,'Lean time limit. Simplify expensive proof steps.'
     out=p.stdout+p.stderr
     ax=re.findall(r"^'lab_target' depends on axioms: \[(.*?)\]",out,re.M|re.S)
     clean=(len(ax)==1 and set(re.split(r',\s*',ax[0]))<={'propext','Classical.choice','Quot.sound'}) or "'lab_target' does not depend on any axioms" in out
     ok=not p.returncode and clean and 'sorry' not in out and 'error:' not in out
-    offset=imports.count('\n')+goals[k].count('\n')+1
+    offset=imports.count('\n')+claim.count('\n')+1
     out=re.sub(r'<stdin>:(\d+):',lambda m:'proof line '+str(max(0,int(m[1])-offset))+':',out)
     out=out.replace('proof line 0:', 'theorem header:')
     if not ok:

@@ -1,0 +1,16 @@
+{
+  "title": "Restricted Erdős #151 | 28 vertices | independent set of 8",
+  "target": "∀ G : SimpleGraph (Fin 28), G.CliqueFree 3 →\n    (∀ v : Fin 28, 6 ≤ (univ.filter (G.Adj v)).card ∧ (univ.filter (G.Adj v)).card ≤ 7) →\n    12 ≤ (univ.filter (fun v : Fin 28 => (univ.filter (G.Adj v)).card = 7)).card →\n    Even (univ.filter (fun v : Fin 28 => (univ.filter (G.Adj v)).card = 7)).card →\n    ∃ s, G.IsNIndepSet 8 s",
+  "tracks": [
+    "local neighbourhoods and constructive extensions",
+    "global double counting and degree constraints",
+    "contradiction via extremal subgraphs"
+  ],
+  "token_budget": null,
+  "milestones": {
+    "7": {
+      "statement": "∀ G : SimpleGraph (Fin 28), G.CliqueFree 3 →\n    (∀ v : Fin 28, 6 ≤ (univ.filter (G.Adj v)).card ∧ (univ.filter (G.Adj v)).card ≤ 7) →\n    12 ≤ (univ.filter (fun v : Fin 28 => (univ.filter (G.Adj v)).card = 7)).card →\n    Even (univ.filter (fun v : Fin 28 => (univ.filter (G.Adj v)).card = 7)).card →\n    ∃ s, G.IsNIndepSet 7 s",
+      "body": "intro G hcf hdeg h12 heven\nhave hex : ∃ v : Fin 28, (univ.filter (G.Adj v)).card = 7 := by\n  by_contra h\n  push_neg at h\n  have h0 : (univ.filter (fun v : Fin 28 => (univ.filter (G.Adj v)).card = 7)).card = 0 := by\n    rw [Finset.card_eq_zero]\n    ext v\n    simp only [Finset.mem_filter, Finset.mem_univ, true_and]\n    constructor\n    · intro hv\n      exact absurd hv (h v)\n    · intro hv\n      simp at hv\n  omega\nobtain ⟨v, hv⟩ := hex\nrefine ⟨univ.filter (G.Adj v), ?_⟩\nconstructor\n· intro x hx y hy hxy\n  simp only [Finset.coe_filter, Set.mem_setOf_eq] at hx hy\n  have tri : ∀ {a b c : Fin 28}, a ≠ b → a ≠ c → b ≠ c → G.Adj a b → G.Adj a c → ¬ G.Adj b c := by\n    intro a b c hab hac hbc habc hacb hbcadj\n    have hcl : G.IsNClique 3 {a, b, c} := by\n      constructor\n      · intro x hx y hy hxy\n        simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff, Set.mem_singleton_iff] at hx hy\n        rcases hx with rfl | rfl | rfl <;> rcases hy with rfl | rfl | rfl\n        · exact absurd rfl hxy\n        · exact habc\n        · exact hacb\n        · exact habc.symm\n        · exact absurd rfl hxy\n        · exact hbcadj\n        · exact hacb.symm\n        · exact hbcadj.symm\n        · exact absurd rfl hxy\n      · rw [Finset.card_insert_of_notMem, Finset.card_insert_of_notMem]\n        · simp\n        · simp [hbc]\n        · simp [hab, hac]\n    exact hcf _ hcl\n  exact tri (fun h => by subst h; exact G.irrefl hx.2) (fun h => by subst h; exact G.irrefl hy.2) hxy hx.2 hy.2\n· exact hv"
+    }
+  }
+}

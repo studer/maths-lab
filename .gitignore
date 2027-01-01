@@ -1,10 +1,18 @@
-.lake/
+.lake
 campaigns/
 __pycache__/
 *.lock
+*.log
+.env
+.env.*
 service/names.txt
-staging/home/.local/
-staging/home/.cache/
 .DS_Store
-.lake
-staging/home/.config/maki/*.lock
+# Keep local Maki state private. The three pinned files remain tracked.
+staging/home/*
+!staging/home/.config/
+staging/home/.config/*
+!staging/home/.config/maki/
+staging/home/.config/maki/*
+!staging/home/.config/maki/init.lua
+!staging/home/.config/maki/plugin.toml
+!staging/home/.config/maki/pack-lock.json

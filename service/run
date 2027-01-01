@@ -1,9 +1,9 @@
 #!/bin/bash
 set -eu
 umask 077
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 export PATH=/opt/homebrew/bin:/usr/bin:/bin
 export PLAYER=lynn4 CC=2 EFFORT=high
 unset PYTHONOPTIMIZE PYTHONPATH
-mkdir -p ../campaigns
-exec python3 -Bu supervisor.py "$@"
+mkdir -p campaigns
+exec python3 -Bu service/supervisor.py "$@"

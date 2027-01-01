@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory() as tmp:
  lab.init(110000,3600,True)
  assert lab.adaptive=={2}
  lab.model='mock'
+ lab.milestones={n:relay.milestone(target,n) for n in ('6','7')}
  try:
   for i in (2,):relay.opening(lab.state,i,0,'')
   lab.lookups[2].add('duplicate')
