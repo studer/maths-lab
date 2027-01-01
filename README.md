@@ -1,8 +1,18 @@
-# Maths Lab
+<div align="center">
 
-Run a long Lean 4 proof search on one Apple silicon Mac. Give the lab a fixed statement, a time limit and, optionally, a proof to build on. Two Maki sessions explore different approaches. Lean checks each submission, and a separate process replays a successful proof before the lab issues a receipt.
+<img src="docs/cover.svg" alt="Maths Lab" width="100%">
 
-[Run Mission 002](#reproduce-mission-002) · [Write your own mission](#write-your-own-mission) · [Operate and recover](#operate-and-recover) · [Benchmark data](https://github.com/studer/lean-benchmarks) · [Interactive results](https://studer.github.io/lean-benchmarks/)
+**Run a Lean 4 proof search with two AI agents on one Apple silicon Mac.**
+
+[Quick start](#start-with-a-model-free-test) · [Run Mission 002](#reproduce-mission-002) · [Write a mission](#write-your-own-mission) · [Operate and recover](#operate-and-recover) · [Licence](#licence-and-data)
+
+</div>
+
+Give Maths Lab a mathematical statement and a time limit. You can also supply a proof to build on. Two Maki sessions share a notebook. One repairs the current proof using Lean’s feedback while the other explores alternative approaches.
+
+Lean checks each submission. When a proof passes, an independent process replays it in a fresh Lean session before the lab issues a receipt. Checkpoints let you resume an interrupted search.
+
+The included [Mission 002 profile](missions/mission-002.json) starts with a proof that seven vertices can be chosen with no edges between them. The goal is to prove that eight can always be chosen under the same conditions. [Explore the related experiments](https://studer.github.io/lean-benchmarks/?problem=151#results) or [inspect the benchmark data](https://github.com/studer/lean-benchmarks).
 
 ## How Hybrid 2.1 works
 
@@ -152,3 +162,11 @@ exact h
 ```
 
 Use `lean_check` for a new approach. A failed edit becomes the current draft if submitted to Lean. An invalid range leaves it unchanged. If a previous draft reached Lean, blocked submissions leave that draft editable. To check an intermediate state, submit the prefix alone. Milestones still go through the notebook in full. The saved checks contain the raw diagnostic and an `edit` flag for each new attempt. The verifier and independent replay remain mandatory.
+
+## Licence and data
+
+The [BSD 3-Clause licence](LICENSE) covers the original code and documentation in this repository. Data, including mission inputs, mathematical statements and benchmark results, are outside this grant. Third-party software, models and other third-party material remain under their respective licences.
+
+---
+
+[Théo Studer](https://studer.github.io/) · [All projects](https://studer.github.io/#projects) · [Lean Benchmarks](https://studer.github.io/lean-benchmarks/)
