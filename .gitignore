@@ -16,3 +16,5 @@ staging/home/.config/maki/*
 !staging/home/.config/maki/init.lua
 !staging/home/.config/maki/plugin.toml
 !staging/home/.config/maki/pack-lock.json
+
+service/names.json

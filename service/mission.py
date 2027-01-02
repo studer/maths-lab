@@ -22,9 +22,12 @@ def parse(data, *, timed):
             data["tracks"] = list(relay.GRAPH_TRACKS)
             data["milestones"] = {n: {"statement": relay.milestone(data["target"], n)}
                                   for n in ("6", "7")}
-    fields = {"title", "target", "tracks", "milestones", "token_budget"}
+    fields = {"title", "target", "tracks", "milestones", "token_budget", "discovery"}
     if not isinstance(data, dict) or set(data) - fields:
         raise ValueError(f"Use a mission object with fields {sorted(fields)}")
+    discover = data.get("discovery", False)
+    if type(discover) is not bool:
+        raise ValueError("discovery must be true or false")
     target = statement(data.get("target"))
     title = data.get("title", "Lean mission")
     tracks = data.get("tracks", list(DEFAULT_TRACKS))
@@ -38,18 +41,21 @@ def parse(data, *, timed):
     milestones = data.get("milestones", {})
     if not isinstance(milestones, dict) or len(milestones) > 8:
         raise ValueError("Expected up to eight named milestones")
+    max_body = 190000 if discover else 8000
     for name, item in milestones.items():
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name) or not isinstance(item, dict):
             raise ValueError("Invalid milestone name or entry")
         if set(item) - {"statement", "body"} or statement(item.get("statement")).strip() == target.strip():
             raise ValueError("Milestones require a separate statement and optional tactic body")
         if "body" in item and (not isinstance(item["body"], str) or not item["body"].strip()
-                               or len(item["body"]) > 8000):
-            raise ValueError("Supply up to 8000 characters of Lean tactics")
-    if len(target.encode()) + sum(len((x["statement"] + x.get("body", "")).encode())
+                               or len(item["body"]) > max_body):
+            raise ValueError(f"Supply up to {max_body} characters of Lean tactics")
+    if len(target.encode()) + sum(len((x["statement"] + ("" if discover else x.get("body", ""))).encode())
                                   for x in milestones.values()) > 48000:
         raise ValueError("Shorten the statements and inherited proofs for the worker prompt")
-    return dict(title=title, targets=[target], tracks=tracks, milestones=milestones,
+    if sum(len(x.get("body", "").encode()) for x in milestones.values()) > 1_000_000:
+        raise ValueError("Shorten the inherited proofs")
+    return dict(title=title, discovery=discover, targets=[target], tracks=tracks, milestones=milestones,
                 token_budget=budget)
 
 
@@ -60,6 +66,16 @@ def digest(text):
 def preflight(profile):
     """Compile all claims and replay supplied tactic bodies before activating a campaign."""
     import judge
+    previous = judge.prelude
+    judge.prelude = ""
+    try:
+        return _check_claims(profile)
+    finally:
+        judge.prelude = previous
+
+
+def _check_claims(profile):
+    import judge, library
     full, = profile["targets"]
     claims = {"target": {"statement": full}}
     claims.update({"lemma-" + k: v for k, v in profile["milestones"].items()})
@@ -76,7 +92,10 @@ def preflight(profile):
         elif not ok:
             raise ValueError(f"Inherited proof rejected for {key}: {diag[:600]}")
         else:
-            inherited[key.removeprefix("lemma-")] = dict(
+            name = key.removeprefix("lemma-")
+            if profile.get("discovery"):
+                library.attach(library.milestone_name(name), item)
+            inherited[name] = dict(
                 statement=claim, body=body, inherited=True, sha=digest(claim),
                 target_sha=digest(full), proof_sha=digest(body), branch=-1, sec=0)
     return inherited

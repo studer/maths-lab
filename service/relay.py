@@ -50,6 +50,9 @@ def opening(state,i,at,guidance):
         nxt=next((previous+j)%3 for j in (1,2) if (previous+j)%3!=other)
         lane=state[key]=dict(leg=lane['leg']+1,since=at,last=at,track=nxt)
         data=archive.get(str(nxt),{})
+        if 'verified' in state:
+            from archive import blocked
+            if blocked(state,i,'full',data.get('draft','')):data={}
         state['body'+str(i)]=data.get('draft','')
         state['diag'+str(i)]=data.get('diag','')
     msg='Explore '+TRACKS[lane['track']]+'. Reassess independently. Submit early. Drafts and notes are unverified.\n'

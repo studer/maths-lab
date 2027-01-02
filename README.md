@@ -14,7 +14,11 @@ Lean checks each submission. When a proof passes, an independent process replays
 
 The included [Mission 002 profile](missions/mission-002.json) starts with a proof that seven vertices can be chosen with no edges between them. The goal is to prove that eight can always be chosen under the same conditions. [Explore the related experiments](https://studer.github.io/lean-benchmarks/?problem=151#results) or [inspect the benchmark data](https://github.com/studer/lean-benchmarks).
 
-## How Hybrid 2.1 works
+## Maths Lab 2.3
+
+Set `"discovery": true` in a mission profile to let the lab propose and prove intermediate results. The [discovery guide](docs/discovery.md) walks through a run, including how to carry verified lemmas into another campaign. Existing profiles keep their original milestone workflow.
+
+## How Hybrid works
 
 | Role | What it does |
 | --- | --- |
@@ -37,6 +41,7 @@ export PATH="/opt/homebrew/bin:$HOME/.elan/bin:$PATH"
 python3 -B test_controls.py
 python3 -B test_relay.py
 python3 -B test_gateway.py
+python3 -B test_stagnation.py
 lake update
 lake exe cache get
 ln -s "$(lean --print-prefix)" .lake/toolchain
@@ -70,7 +75,9 @@ python3 -B service/lookup.py
 HOME="$PWD/staging/home" XDG_CONFIG_HOME="$PWD/staging/home/.config" maki
 ```
 
-Building the Mathlib declaration index can take several minutes. Inspect the pinned plugin sources in [the operator configuration](staging/home/.config/maki/init.lua) and [the worker configuration](staging/worker-config/maki/init.lua). Approve Checkpoint, Goal and Sidebar in the dedicated Maki home only if you trust those revisions, then exit. The supervisor checks each role's tools at startup. Only the specialist and explorer can submit proofs.
+Building the Mathlib declaration index can take several minutes. Rebuild it after changing Lean, Mathlib or imports. Run `python3 -B test_discovery.py` after indexing for a model-free test of named proof reuse, critic decisions, restart checks and independent verification.
+
+Inspect the pinned plugin sources in [the operator configuration](staging/home/.config/maki/init.lua) and [the worker configuration](staging/worker-config/maki/init.lua). Approve Checkpoint, Goal and Sidebar in the dedicated Maki home only if you trust those revisions, then exit. The supervisor checks each role's tools at startup. Only the specialist and explorer can submit proofs.
 
 Stop competing inference servers yourself. The launcher checks ports 8000, 8001, 8002 and 18080. For a quick first run, use a ten-minute rehearsal with a 12,000-token cap.
 
@@ -111,7 +118,7 @@ Copy [the arithmetic example](missions/arithmetic.json) or start with the follow
 
 - **Target** is the Lean proposition following the theorem's colon. Omit imports, declaration names and `:= by`. See [the judge](service/judge.py) and [import environment](service/verifier.py). For extra imports, update that environment and rebuild the index before creating a fresh campaign.
 - **Tracks** are optional. The first is the specialist's focus, the other two alternate on the explorer. Omit the field for general defaults.
-- **Milestones** are optional. A supplied `body` contains Lean tactics after `by`, with line breaks encoded as `\n`. Creation replays it against its own statement. Without a body the workers can submit `LEMMA double` on the first line of a notebook entry, followed by the full tactic body. Replayed proofs are available as text, not named Lean declarations.
+- **Milestones** are optional. A supplied `body` contains Lean tactics after `by`, with line breaks encoded as `\n`. Creation replays it against its own statement. Without a body the workers can submit `LEMMA double` on the first line of a notebook entry, followed by the full tactic body. By default the notebook shares proof text. Discovery mode also makes verified results available by name.
 - **Budget** is in seconds, from 60 to 604800. A `mission-` run has no aggregate token ceiling unless you set a positive integer `token_budget`. Individual requests and context still have limits. Rehearsals and scored `test-` campaigns default to 300,000 shared generated tokens. Cancelled streams can consume their reserved allowance. Scored runs disable coaching and operator inference.
 
 ```sh
@@ -148,7 +155,7 @@ The full proof is saved under `campaigns/NAME/0/lynn4/full-1.lean`. Only a succe
 
 Treat statements, plugin code and imports as trusted code. The host checks tactics and axiom dependencies and limits the Lean process. Run in an isolated account. Generated configurations contain credentials. Keep campaigns, plugin approvals, your Maki home, caches and logs private. To share a result, review and export only the theorem and its proof. Use a separate checkout for older campaigns whose code stamps differ.
 
-The benchmark links describe historical experiments. This package does not establish that Hybrid 2.1 outperforms simpler strategies.
+The benchmark links describe historical experiments. Replaying a proof establishes the Lean statement. It does not establish novelty or a speed advantage over simpler searches.
 
 ## Repairing a proof
 
@@ -161,7 +168,7 @@ REPLACE 3 3
 exact h
 ```
 
-Use `lean_check` for a new approach. A failed edit becomes the current draft if submitted to Lean. An invalid range leaves it unchanged. If a previous draft reached Lean, blocked submissions leave that draft editable. To check an intermediate state, submit the prefix alone. Milestones still go through the notebook in full. The saved checks contain the raw diagnostic and an `edit` flag for each new attempt. The verifier and independent replay remain mandatory.
+Use `lean_check` for a new approach. A failed edit becomes the current draft if submitted to Lean. An invalid range leaves it unchanged. If a previous draft reached Lean, blocked submissions leave that draft editable. To check an intermediate state, submit the prefix alone. Use the notebook for ordinary milestones and `lean_lemma` for discovery claims. The saved checks contain the raw diagnostic and an `edit` flag for each new attempt. The verifier and independent replay remain mandatory.
 
 ## Licence and data
 

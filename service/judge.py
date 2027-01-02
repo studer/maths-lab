@@ -1,5 +1,5 @@
 """Fixed-target Lean judge. Imports, command boundaries and axioms are controlled by the host."""
-import json, os, re, subprocess, textwrap
+import json, re, subprocess, textwrap
 from pathlib import Path
 import verifier as v
 goals=json.loads(Path('challenge.json').read_text()) if Path('challenge.json').exists() else {}
@@ -26,11 +26,12 @@ def extract(text):
         if not first.endswith(('by','=>',':=',',')) and textwrap.dedent(rest)!=rest:
             t=first+'\n'+textwrap.dedent(rest)
     return '\n'.join(line.split('--',1)[0].rstrip() for line in t.splitlines()).strip()
+prelude=""
 def source(k,t):
     return render(goals[k],t)
 
 def render(claim,t):
-    return imports+'theorem lab_target : '+claim+' := by\n'+textwrap.indent(t,'  ')+'\n#print axioms lab_target\n'
+    return imports+prelude+'theorem lab_target : '+claim+' := by\n'+textwrap.indent(t,'  ')+'\n#print axioms lab_target\n'
 def rejection(t):
     if not t or len(t)>190000:return 'Empty or oversized proof. Return only tactic lines.'
     blocked=r'\b(?:sorry|admit|axioms?|unsafe|native_decide|run_tac|run_cmd|elab|import|theorem|lemma|instance|set_option|macro|syntax|def|example|opaque|command|initialize|extern|partial|implemented_by|sorryAx|IO|Lean|Meta|proof_wanted|set_option|notation|attribute|namespace|section|end|where_decl|evalTactic|ofReduceBool|ofReduceNat)\b|\b(?:exact|apply)\?'
@@ -55,7 +56,7 @@ def check_statement(claim,t):
     ax=re.findall(r"^'lab_target' depends on axioms: \[(.*?)\]",out,re.M|re.S)
     clean=(len(ax)==1 and set(re.split(r',\s*',ax[0]))<={'propext','Classical.choice','Quot.sound'}) or "'lab_target' does not depend on any axioms" in out
     ok=not p.returncode and clean and 'sorry' not in out and 'error:' not in out
-    offset=imports.count('\n')+claim.count('\n')+1
+    offset=prelude.count("\n")+imports.count('\n')+claim.count('\n')+1
     out=re.sub(r'<stdin>:(\d+):',lambda m:'proof line '+str(max(0,int(m[1])-offset))+':',out)
     out=out.replace('proof line 0:', 'theorem header:')
     if not ok:

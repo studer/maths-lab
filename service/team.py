@@ -4,8 +4,8 @@ ROLES = ('researcher', 'operator', 'explorer', 'critic')
 WRITERS = (0, 2)
 def allowed(i, path):
     if i not in range(len(ROLES)): return False
-    return path in ('/mathlib','/notebook','/v1/chat/completions') or (
-        i in WRITERS and path in ('/lean_check','/lean_edit'))
+    return (i==2 and path=='/conjecture') or path in ('/mathlib','/notebook','/v1/chat/completions') or (
+        i in WRITERS and path in ('/lean_check','/lean_edit','/lean_lemma','/lean_scratch','/draft'))
 
 def note(state, i, text):
     if i not in (*WRITERS,3): raise PermissionError('read-only')
@@ -51,3 +51,8 @@ def opening(state, i, guidance):
     if guidance:
         parts.append('Latest operator guidance for this target. Skip any completed steps.\n'+guidance)
     return '\n'.join(parts)
+
+def metrics(s):
+    verified=s.get('verified',{})
+    return dict(verified=list(verified),ideas={k:v['phase'] for k,v in s.get('ideas',{}).items()},
+                **s.get('metrics',{}))
